@@ -2,6 +2,8 @@ from cross_section_analysis.cross_section import *
 from cross_section_analysis.beam_bridge import *
 from cross_section_analysis.utilities import *
 
+# I'm just going to put labels on all constants up here so that the code is easier to read
+
 T = 1.27
 A_DECK_WIDTH = 100
 B_DECK_WIDTH = 90
@@ -15,7 +17,7 @@ SUPPORT_SPAN = 1200
 SPLICE_GLUE_Y = TOTAL_HEIGHT / 2
 SPLICE_GLUE_B = 2 * T
 
-
+# This function makes "CrossSection" objects from the given information
 def make_cross_section(has_D, num_E, x_start, x_end, cross_section_id, a):
     web_height = BOX_HEIGHT - 2 * T
     flange_t = T * (3 + num_E)
@@ -36,8 +38,7 @@ def make_cross_section(has_D, num_E, x_start, x_end, cross_section_id, a):
 
     # E Pieces
     for i in range(num_E):
-        pieces.append({"b": INNER_WIDTH, "h": T,
-                       "y": TOTAL_HEIGHT - T * (3.5 + i)})
+        pieces.append({"b": INNER_WIDTH, "h": T, "y": TOTAL_HEIGHT - T * (3.5 + i)})
 
     # Webs
     for i in range(2):
@@ -52,9 +53,7 @@ def make_cross_section(has_D, num_E, x_start, x_end, cross_section_id, a):
     # Inputting Glue Locations
     glue_list = []
     glue_list.append({"y": TOTAL_HEIGHT - T, "b": B_DECK_WIDTH})
-    glue_list.append({
-        "y": TOTAL_HEIGHT - T * 2,
-        "b": 2 * TAB_WIDTH + (STRIP_WIDTH if has_D else 0),
+    glue_list.append({"y": TOTAL_HEIGHT - T * 2, "b": 2 * TAB_WIDTH + (STRIP_WIDTH if has_D else 0),
     })
     for i in range(num_E):
         glue_list.append({"y": TOTAL_HEIGHT - T * (3 + i), "b": INNER_WIDTH})
