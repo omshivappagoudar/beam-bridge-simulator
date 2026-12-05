@@ -56,7 +56,7 @@ class GraphResults:
         axes[0, 3].set_xlabel("Location along the beam [mm]")
         axes[0, 3].set_ylabel("Factor of Safety Against Glue Shear Failure")
         axes[0, 3].set_xlim(0, SUPPORT_SPAN)
-        axes[0, 3].set_ylim(0, 5)
+        axes[0, 3].set_ylim(0, 50)
         axes[0, 3].axhline(y=1, color="red", linestyle="--", label="FOS = 1")
         axes[0, 3].grid(True)
 
@@ -92,7 +92,7 @@ class GraphResults:
         axes[1, 2].set_xlabel("Location along the beam [mm]")
         axes[1, 2].set_ylabel("Factor of Safety Against Case 3 Local Buckling")
         axes[1, 2].set_xlim(0, SUPPORT_SPAN)
-        axes[1, 2].set_ylim(0, 5)
+        axes[1, 2].set_ylim(0, 15)
         axes[1, 2].axhline(y=1, color="red", linestyle="--", label="FOS = 1")
         axes[1, 2].grid(True)
 

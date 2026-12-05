@@ -3,12 +3,6 @@ from passage_simulation.simulate_passage import PassageSimulation
 
 import math
 
-def norm(L):
-    s = 0
-    for i in L:
-        s += i ** 2
-    return math.sqrt(s)
-
 class LoadUntilFailure:
     def __init__(self, beam_bridge):
         self.beam_bridge = beam_bridge
@@ -26,7 +20,7 @@ class LoadUntilFailure:
         )
         if passage_simulation.bridge_failure:
             return passage_simulation
-
+    
         # Loading Case 2 (Base Case)
         current_loading_case = load_case_generator.loading_cases[1]
         passage_simulation = PassageSimulation(

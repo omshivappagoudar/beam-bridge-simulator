@@ -6,6 +6,7 @@ class CalculateFactorsOfSafety:
         self.calculate_factors_of_safety()
 
     def calculate_factors_of_safety(self):
+        # CALCULATING THE MINIMUM FOS FOR EACH FAILURE MODE ALONG THE ENTIRE TRAIN PASSAGE ALONG THE ENTIRE BRIDGE
         self.calculate_tensile_rupture_FOS_information()
         self.calculate_compressive_crushing_FOS_information()
         self.calculate_matboard_shear_failure_FOS_information()

@@ -1,6 +1,6 @@
 from constants import *
 
-class AnalyzeBeamProperties:
+class AnalyzeCrossSectionProperties:
     def __init__(self, cross_section):
         self.cross_section = cross_section
 
@@ -14,6 +14,7 @@ class AnalyzeBeamProperties:
     def calculate_area(self):
         total_area = 0
         for piece in self.cross_section.pieces:
+            # Adding the area of current piece
             total_area += piece["b"] * piece["h"]
         self.cross_section.area = total_area
 
@@ -21,6 +22,7 @@ class AnalyzeBeamProperties:
         first_moment = 0
         for piece in self.cross_section.pieces:
             area = piece["b"] * piece["h"]
+            # Adding the first moment of the current piece
             first_moment += area * piece["y"]
         self.cross_section.centroid = first_moment / self.cross_section.area
 
@@ -31,11 +33,14 @@ class AnalyzeBeamProperties:
             h = piece["h"]
             y = piece["y"]
             area = b * h
+            # CIV102 Equation: I = bh^3 / 12
             I_local = b * (h ** 3) / 12
+            # Parallel Axis Theorem
             I += I_local + area * ((y - self.cross_section.centroid) ** 2)
         self.cross_section.moment_of_inertia = I
 
     def calculate_cross_section_height(self):
+        # This function calculates the total height of the cross-section, meaning the furthest from the bottom the cross-section reaches.
         self.cross_section.cross_section_height = 0
         for piece in self.cross_section.pieces:
             self.cross_section.cross_section_height = max(self.cross_section.cross_section_height, piece["y"] + piece["h"] / 2)

@@ -1,0 +1,162 @@
+from cross_section_analysis.cross_section import *
+from cross_section_analysis.beam_bridge import *
+from cross_section_analysis.utilities import *
+
+
+T = 1.27                       # matboard thickness
+DECK_WIDTH_1 = 100             # top-flange layer 1
+DECK_WIDTH_2 = 90              # top-flange layer 2
+INNER_WIDTH = 65               # distance between the inner faces of the webs
+OUTER_WIDTH = INNER_WIDTH + 2 * T
+TAB_WIDTH = 14.58 + 1.27                 # glue tab width per web (folded inward)
+STRIP_WIDTH = INNER_WIDTH - 2 * TAB_WIDTH   # 45, strip between the tabs
+BOX_HEIGHT = 97.46             # everything below the two top-flange layers
+TOTAL_HEIGHT = 2 * T + BOX_HEIGHT           # 100, constant along the beam
+# x = 0 is the left support. The bridge is 1250 mm long and the supports are 25 mm
+# in from each end, so only the span between the supports is modelled:
+# x runs from 0 to SUPPORT_SPAN (bridge x = simulator x + 25).
+SUPPORT_SPAN = 1200
+
+# box strip splice glue joint
+SPLICE_GLUE_Y = TOTAL_HEIGHT / 2             # mid-height of the cross-section
+SPLICE_GLUE_B = 2 * T                        # the two webs
+
+# Diaphragm positions (x = 0 at the left support). Not used to compute anything:
+# they are only used by check_regions() below, to make sure no region straddles
+# a diaphragm.
+DIAPHRAGM_POSITIONS = [0, 183, 392, 600, 808, 1017, 1200]
+
+
+def make_cross_section(has_strip, n_hanging, x_start, x_end, cross_section_id,
+                       a, is_splice=False):
+    """
+    has_strip : True if the 45 wide strip is present (sections B and C)
+    n_hanging : number of 65 wide layers hung below the strip (section C: 2)
+    a         : web shear buckling spacing (case 4) for this region, in mm
+    is_splice : adds the splice glue joint (mid-height) for the glue shear check
+    """
+    n_deck = 2
+    n_plane = 1                               # the tab plane (tabs, plus the strip in B and C)
+    web_height = BOX_HEIGHT - 2 * T           # between the bottom flange and the tab plane
+    # thickness of everything that acts as the top flange of the box
+    flange_t = T * (n_deck + n_plane + n_hanging)
+
+    pieces = []
+
+    # top-flange layers
+    pieces.append({"b": DECK_WIDTH_1, "h": T, "y": TOTAL_HEIGHT - T * 0.5})
+    pieces.append({"b": DECK_WIDTH_2, "h": T, "y": TOTAL_HEIGHT - T * 1.5})
+
+    # glue tabs: one tab per web, folded inward, in the plane under the deck
+    for _ in range(2):
+        pieces.append({"b": TAB_WIDTH, "h": T, "y": TOTAL_HEIGHT - T * (n_deck + 0.5)})
+
+    # strip between the tabs, same plane
+    if has_strip:
+        pieces.append({"b": STRIP_WIDTH, "h": T, "y": TOTAL_HEIGHT - T * (n_deck + 0.5)})
+
+    # 65 wide layers hung below the strip, inside the box
+    for i in range(n_hanging):
+        pieces.append({"b": INNER_WIDTH, "h": T,
+                       "y": TOTAL_HEIGHT - T * (n_deck + n_plane + i + 0.5)})
+
+    # webs (between the bottom flange and the tab plane)
+    for _ in range(2):
+        pieces.append({"b": T, "h": web_height, "y": T + web_height / 2})
+
+    # bottom flange (part of the same U strip, spans under the webs)
+    pieces.append({"b": OUTER_WIDTH, "h": T, "y": T / 2})
+
+    height = calculate_total_height(pieces)
+    centroid = calculate_centroid(pieces)
+
+    # glue locations (the box is one folded strip, so no glue at the bottom)
+    glue_list = []
+    # layer 1 to layer 2
+    glue_list.append({"y": TOTAL_HEIGHT - T, "b": DECK_WIDTH_2})
+    # tab plane (tabs, plus the strip if present) to underside of layer 2
+    glue_list.append({
+        "y": TOTAL_HEIGHT - T * n_deck,
+        "b": 2 * TAB_WIDTH + (STRIP_WIDTH if has_strip else 0),
+    })
+    # hung layers: each glued to the one above it
+    for i in range(n_hanging):
+        glue_list.append({"y": TOTAL_HEIGHT - T * (n_deck + n_plane + i), "b": INNER_WIDTH})
+
+    # splice joint at mid-height
+    # if is_splice:
+    #     glue_list.append({"y": SPLICE_GLUE_Y, "b": SPLICE_GLUE_B})
+
+    buckling_regions = [
+        # case 1: top flange between webs
+        {"buckling_case": 1, "t": flange_t, "b": INNER_WIDTH},
+        # case 2: top flange overhangs
+        {"buckling_case": 2, "t": T * n_deck, "b": (DECK_WIDTH_1 - OUTER_WIDTH) / 2},
+        # case 3: compressed part of webs
+        {"buckling_case": 3, "t": T, "b": height - centroid - T * (n_deck)},
+        # case 4: web shear buckling between diaphragms
+        {"buckling_case": 4, "t": T, "h": web_height, "a": a},
+    ]
+
+    return CrossSection(
+        pieces=pieces,
+        glue_list=glue_list,
+        buckling_regions=buckling_regions,
+        start_beam_x=x_start,
+        end_beam_x=x_end,
+        cross_section_id=cross_section_id,
+    )
+
+
+# Every cross-section change AND every diaphragm starts a new region, so no region
+# straddles a diaphragm. Regions are 1 mm apart. Edit "a" freely; by default it
+# is the length of the panel between the two diaphragms the region sits in.
+#
+# diaphragms: 0 | 183 | 392 | 600 | 808 | 1017 | 1200
+# panels:         183   209   208   208   209    183
+segments = [
+  # (start_x,   end_x,      has strip?,   # hanging,   splice?,   a)
+    (0,         142,        False,        0,           False,     183),    # A
+    (143,       183,        True,         0,           False,     183),    # B
+    (184,       308,        True,         0,           False,     209),    # B
+    (309,       392,        True,         2,           False,     209),    # C
+    (393,       600,        True,         2,           False,     208),    # C
+    (601,       808,        True,         2,           False,     208),    # C
+    (809,       890,        True,         2,           False,     209),    # C
+    (891,       892,        True,         2,           True,      209),    # C, box strip splice at x = 891 (1 mm)
+    (893,       1017,       True,         0,           False,     209),    # B
+    (1018,      1058,       True,         0,           False,     183),    # B
+    (1059,      1200,       False,        0,           False,     183),    # A
+]
+
+
+def check_regions():
+    """Regions must be 1 mm apart, run from support to support, and none may straddle a diaphragm."""
+    assert segments[0][0] == 0 and segments[-1][1] == SUPPORT_SPAN
+    for prev, cur in zip(segments[:-1], segments[1:]):
+        assert cur[0] == prev[1] + 1, f"gap/overlap between {prev[:2]} and {cur[:2]}"
+    for xs, xe, *_ in segments:
+        for d in DIAPHRAGM_POSITIONS:
+            assert not (xs < d < xe), f"region {xs}-{xe} straddles the diaphragm at {d}"
+
+
+check_regions()
+
+cross_sections = [
+    make_cross_section(has_strip, n_hanging, xs, xe, i + 1, a, is_splice)
+    for i, (xs, xe, has_strip, n_hanging, is_splice, a) in enumerate(segments)
+]
+
+print("\nA")
+print(f'I = {cross_sections[0].moment_of_inertia} mm^4')
+print(f'y_bar = {cross_sections[0].centroid} mm')
+
+print("\nB")
+print(f'I = {cross_sections[1].moment_of_inertia} mm^4')
+print(f'y_bar = {cross_sections[1].centroid} mm')
+
+print("\nC")
+print(f'I = {cross_sections[3].moment_of_inertia} mm^4')
+print(f'y_bar = {cross_sections[3].centroid} mm')
+
+beam_bridge = BeamBridge(cross_sections)

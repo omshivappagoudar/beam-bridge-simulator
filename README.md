@@ -1,23 +1,42 @@
 # Beam Bridge Simulator
 
-A Python tool for evaluating matboard box-girder bridge designs for CIV102. Our team creates the designs; the simulator calculates their structural properties and, as development progresses, their response to a moving train load.
+A Python tool developed for the University of Toronto’s CIV102 bridge design project. It analyzes matboard bridges under moving train loads to help compare designs and predict failure.
 
-## Current Features
+## Features
 
-- Define cross-sections using rectangular pieces.
-- Calculate cross-sectional area, centroid, and second moment of area.
+- Calculates cross-sectional area, centroid, and second moment of area.
+- Supports different cross-sections along the bridge.
+- Generates shear-force and bending-moment envelopes.
+- Checks tension, compression, matboard shear, glue shear, and four local buckling modes.
+- Reports minimum factors of safety, critical locations, and estimated failure loads.
+- Plots factor-of-safety diagrams using Matplotlib.
 
-## Planned Features
+## Getting Started
 
-- Moving train loads and support reactions.
-- Shear-force and bending-moment envelopes.
-- Stress, buckling, and factor-of-safety calculations.
-    - Ideally want to display graphs of these as well to visualize information for the report
-- Ideally will be able to pass through possible designs in csv format to parse through and calculate for multiple proposed cross sections
+Requires **Python 3.12+** and **Matplotlib**:
 
-## Running
+```bash
+python -m pip install matplotlib
+```
 
-Requires Python 3. No external packages needed for now
+Define your bridge in `bridge_design.py` and adjust material properties, bridge dimensions, and train parameters in `constants.py`.
+
+Run the simulation:
 
 ```bash
 python main.py
+```
+
+Results appear in the terminal, with graphs displayed when a trial predicts failure.
+
+## Main Files
+
+- `bridge_design.py` — Cross-section geometry, glue interfaces, and buckling regions.
+- `constants.py` — Material properties, bridge dimensions, and train geometry.
+- `cross_section_analysis/` — Section properties and failure capacities.
+- `passage_simulation/` — Moving-load analysis, factors of safety, and plotting.
+- `main.py` — Runs the simulation.
+
+## Assumptions
+
+The simulator uses static, linear-elastic beam analysis. Results are estimates and should be checked against hand calculations and physical testing. Construction imperfections, dynamic effects, and splice failures are not explicitly modeled.

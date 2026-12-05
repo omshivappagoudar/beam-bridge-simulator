@@ -1,6 +1,6 @@
 from constants import *
 
-from cross_section_analysis.deduce_constraints.analyze_beam_properties import *
+from cross_section_analysis.deduce_constraints.analyze_cross_section_properties import *
 from cross_section_analysis.deduce_constraints.analyze_matboard_shear import *
 from cross_section_analysis.deduce_constraints.analyze_glue_shear import *
 from cross_section_analysis.deduce_constraints.analyze_tensile_stress import *
@@ -18,7 +18,7 @@ class CrossSection:
         self.end_beam_x = end_beam_x
         self.cross_section_id = cross_section_id
 
-        AnalyzeBeamProperties(self)
+        AnalyzeCrossSectionProperties(self)
         AnalyzeMatboardShear(self)
         AnalyzeGlueShear(self)
         AnalyzeTensileStress(self)
@@ -40,6 +40,7 @@ class CrossSection:
         total_intersection = 0
         for piece in self.pieces:
             deviation = y - piece["y"]
+            # We offset by 1e-10 to avoid intersection double counting
             if -piece["h"] / 2 - 1e-10 < deviation and deviation <= piece["h"] / 2 - 1e-10:
                 total_intersection += piece["b"]
         return total_intersection
@@ -49,6 +50,7 @@ class CrossSection:
         for piece in self.pieces:
             y_top = piece["y"] + piece["h"] / 2
             height_above_y = max(0, y_top - y)
+            # We query "< 1e-6" and not "== 0" to accommodate floating point error
             if height_above_y < 1e-6:
                 continue
             height_above_y = min(height_above_y, piece["h"])

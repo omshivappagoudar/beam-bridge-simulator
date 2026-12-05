@@ -1,0 +1,185 @@
+from cross_section_analysis.cross_section import *
+from cross_section_analysis.beam_bridge import *
+from cross_section_analysis.utilities import *
+
+# ---------------------------------------------------------------------------
+# Design B2 (1260 mm long box girder)
+#
+# Top layers (all 100 wide, 1.27 thick):
+#   layer 1: A1 (0-244) + A2 (244-1260)       -> full length
+#   layer 2: A2 (0-1016) + A1 (1016-1260)     -> full length
+#   layer 3: A3, 850 long, centred (205-1055)
+#   layer 4: G, 300 x 76, centred (480-780), sits under the other layers
+# Webs: 2 walls, 1.27 thick (B1 + B2). Doubled in thickness by the C pieces
+#       (144 long) at x = 0-144 and 1116-1260.
+#       Total height is constant so the train runs smoothly over the top:
+#       web height is 76 with 2 top layers, 76 - 1.27 with 3, 76 - 2*1.27 with 4.
+# Bottom: H1 + H2, 76 wide, 1.27 thick.
+# Diaphragms F at x = 144, 630, 1116 (edit F_POSITIONS if different).
+# ---------------------------------------------------------------------------
+
+T = 1.27              # matboard thickness
+TOP_WIDTH = 100
+BOX_WIDTH = 76        # bottom flange width / distance between outer web faces
+WEB_HEIGHT_2_LAYERS = 76   # web height where there are 2 top layers
+TOTAL_HEIGHT = T + WEB_HEIGHT_2_LAYERS + 2 * T   # constant along the beam (79.81)
+TAB_WIDTH = 9.5       # glue tab width per web
+L = 1260
+
+F_POSITIONS = [144, L / 2, L - 144]
+
+# End faces D (76x76) and E (76x95) close the box at each end of the beam.
+# They are perpendicular to the beam axis, so they are not part of any
+# cross-section's piece list; they only act as diaphragms at x = 0 and x = L
+# when computing the web shear buckling spacing (case 4).
+END_FACES = [0, L]
+
+
+def diaphragm_spacing(x_start, x_end):
+    """Distance between the diaphragms/end faces bounding this segment (for buckling case 4)."""
+    supports = [END_FACES[0]] + F_POSITIONS + [END_FACES[1]]
+    for s, e in zip(supports[:-1], supports[1:]):
+        if s <= x_start and x_end <= e:
+            return e - s
+    raise ValueError("segment crosses a diaphragm")
+
+
+def make_cross_section(n_full, has_g, doubled_webs, x_start, x_end, cross_section_id):
+    n_stack = n_full + (1 if has_g else 0)
+    web_layers = 2 if doubled_webs else 1
+    height_total = TOTAL_HEIGHT
+    web_height = height_total - T - T * n_stack   # shrinks as top layers are added
+
+    pieces = []
+
+    # top layers (full width), top-down
+    for i in range(n_full):
+        pieces.append({"b": TOP_WIDTH, "h": T, "y": height_total - T * (i + 0.5)})
+    # G layer (76 wide) directly beneath the full-width layers
+    if has_g:
+        pieces.append({"b": BOX_WIDTH, "h": T, "y": height_total - T * (n_full + 0.5)})
+
+    # webs: 2 walls, each 1 layer thick normally, 2 layers thick (B1 + C) at the ends
+    for _ in range(2):
+        pieces.append({"b": T * web_layers, "h": web_height, "y": T + web_height / 2})
+
+    # bottom flange
+    pieces.append({"b": BOX_WIDTH, "h": T, "y": T / 2})
+
+    height = calculate_total_height(pieces)
+    centroid = calculate_centroid(pieces)
+
+    # glue locations (tabs themselves are not in the piece list)
+    glue_list = []
+    # between the full-width top layers
+    for i in range(1, n_full):
+        glue_list.append({"y": height_total - T * i, "b": TOP_WIDTH})
+    # G to the lowest full-width layer
+    if has_g:
+        glue_list.append({"y": height_total - T * n_full, "b": BOX_WIDTH})
+    # web top tabs to underside of the top stack (one tab per web)
+    glue_list.append({
+        "y": height_total - T * n_stack,
+        "b": 2 * TAB_WIDTH * web_layers,
+    })
+    # web bottom tabs to the bottom flange
+    glue_list.append({
+        "y": T,
+        "b": 2 * TAB_WIDTH * web_layers,
+    })
+
+    web_t = T * web_layers
+    buckling_regions = [
+        # case 1: top flange between webs
+        {"buckling_case": 1, "t": T * n_stack, "b": BOX_WIDTH},
+        # case 2: top flange overhangs
+        {"buckling_case": 2, "t": T * n_full, "b": (TOP_WIDTH - BOX_WIDTH) / 2},
+        # case 3: compressed part of webs
+        {"buckling_case": 3, "t": web_t, "b": height - centroid - T * n_stack},
+        # case 4: web shear buckling between diaphragms
+        {"buckling_case": 4, "t": web_t, "h": web_height, "a": diaphragm_spacing(x_start, x_end)},
+    ]
+
+    return CrossSection(
+        pieces=pieces,
+        glue_list=glue_list,
+        buckling_regions=buckling_regions,
+        start_beam_x=x_start,
+        end_beam_x=x_end,
+        cross_section_id=cross_section_id,
+    )
+
+
+# (x_start, x_end, full top layers, has G layer, doubled webs)
+segments = [
+  # (start_x,   end_x,      # non-G top layers,         has G?,         has C?)
+    (0,         144,        2,                          False,          True),    # end: 2 layers, webs doubled with C
+    (145,       205,        2,                          False,          False),
+    (206,       480,        3,                          False,          False),   # A3 begins
+    (481,       630,        3,                          True,           False),   # G (4th layer) in the middle, split at the F diaphragm
+    (631,       780,        3,                          True,           False),
+    (781,       1055,       3,                          False,          False),
+    (1056,      1116,       2,                          False,          False),   # A3 ends
+    (1117,      1260,       2,                          False,          True),    # end: 2 layers, webs doubled with C
+]
+
+cross_sections = [
+    make_cross_section(n_full, has_g, doubled, xs, xe, i + 1)
+    for i, (xs, xe, n_full, has_g, doubled) in enumerate(segments)
+]
+
+beam_bridge = BeamBridge(cross_sections)
+
+"""
+
+===== REPORT: TRIAL 4 =====
+
+MATERIAL USAGE.
+Matboard Area Used: 684250.24 mm^2 out of 826008.00 mm^2 (82.84%)
+Total Bridge Weight: 6.39 N
+
+LOADING CASE TESTED.
+Left Cart Weight: 303.03 N
+Center Cart Weight: 275.48 N
+Right Cart Weight: 371.90 N
+
+I. Analysis of Tensile Rupture
+Factor of Safety: 2.10
+Beam Location with Lowest Factor of Safety: 632.00 mm
+
+II. Analysis of Compressive Crushing
+Factor of Safety: 1.00
+Beam Location with Lowest Factor of Safety: 480.00 mm
+
+III. Analysis of Matboard Shear Failure
+Factor of Safety: 1.26
+Beam Location with Lowest Factor of Safety: 1116.00 mm
+
+IV. Analysis of Glue Shear Failure
+Factor of Safety: 5.32
+Beam Location with Lowest Factor of Safety: 1116.00 mm
+
+V. Analysis of Case 1 Local Buckling
+Factor of Safety: 3.26
+Beam Location with Lowest Factor of Safety: 205.00 mm
+
+VI. Analysis of Case 2 Local Buckling
+Factor of Safety: 13.91
+Beam Location with Lowest Factor of Safety: 205.00 mm
+
+VII. Analysis of Case 3 Local Buckling
+Factor of Safety: 11.02
+Beam Location with Lowest Factor of Safety: 205.00 mm
+
+VIII. Analysis of Case 4 Local Buckling
+Factor of Safety: 1.55
+Beam Location with Lowest Factor of Safety: 1116.00 mm
+
+VERDICT: BRIDGE FAILURE
+
+===== FINAL RESULT =====
+Failure Loading: [151.51 N, 151.51 N, 137.74 N, 137.74 N, 185.95 N, 185.95 N]
+Total Load: 950.41 N
+Strength to Weight Ratio: 148.65
+
+"""
